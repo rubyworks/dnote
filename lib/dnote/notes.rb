@@ -7,10 +7,14 @@ module DNote
   #
   # This class goes through you source files and compiles a list
   # of any labeled comments. Labels are all-cap single word prefixes
-  # to a comment ending in a colon.
+  # to a comment ending in a colon, as in <tt>TODO: Do something</tt>.
   #
-  # Special labels do not require the colon. By default these are
-  # +TODO+, +FIXME+, +OPTIMIZE+, +THINK+ and +DEPRECATE+.
+  # A label can also be written as a tag, in the manner of YARD, in which
+  # case the colon isn't needed, as in <tt>@TODO Do something</tt>.
+  #
+  # The usual labels, +TODO+, +FIXME+, +OPTIMIZE+, +THINK+ and +DEPRECATE+,
+  # are recognized as tags in lower case too, so YARD's own <tt>@todo</tt>
+  # tag is collected.
   #
   #--
   #   TODO: Add ability to read header notes. They often
@@ -22,7 +26,8 @@ module DNote
     # Default paths (all ruby scripts).
     DEFAULT_PATHS  = ["**/*.rb"]
 
-    # Default note labels to look for in source code. (NOT CURRENTLY USED!)
+    # The usual note labels. When no labels are asked for, all labels are
+    # collected, and these are also recognized as lower-case tags.
     DEFAULT_LABELS = ['TODO', 'FIXME', 'OPTIMIZE', 'THINK', 'DEPRECATE']
 
     # Files to search for notes.
@@ -37,6 +42,9 @@ module DNote
     # Specific remark marker (+nil+ for auto).
     attr_accessor :marker
 
+    # Recognize tag notes, such as <tt>@TODO</tt>? Default is +true+.
+    attr_accessor :tags
+
     # Link template.
     attr_accessor :url
 
@@ -49,6 +57,7 @@ module DNote
       @labels  = [options[:labels] || DEFAULT_LABELS].flatten.compact
       @colon   = options[:colon].nil? ? true : options[:colon]
       @marker  = options[:marker] #|| '#'
+      @tags    = options[:tags].nil? ? true : options[:tags]
       @url     = options[:url]
       @context = options[:context] || 0
 
@@ -95,6 +104,7 @@ module DNote
         mark = remark(fname)
         lineno, note, text, capt = 0, nil, nil, nil
         File.readlines(fname).each do |line|
+          line = line.scrub unless line.valid_encoding?
           #while line = f.gets
             lineno += 1
             note = match(line, lineno, fname)
@@ -110,15 +120,21 @@ module DNote
                 when /^\s*#{mark}+\s*$/, /^\s*#{mark}\-\-/, /^\s*#{mark}\+\+/
                   text.strip!
                   text = nil
+                when /^\s*#{mark}\s*@\w/
+                  # another tag, such as YARD's `@return`, ends the note
+                  text.strip!
+                  text = nil
                 when /^\s*#{mark}/
-                  if text[-1,1] == "\n"
+                  if text.empty? || text[-1,1] == "\n"
                     text << line.gsub(/^\s*#{mark}\s*/,'')
                   else
                     text << "\n" << line.gsub(/^\s*#{mark}\s*/,'')
                   end
                 else
+                  # a line of code ends the note, and is its first line of context
                   text.strip!
                   text = nil
+                  capt << line if capt && capt.size < context
                 end
               else
                 if line !~ /^\s*#{mark}/
@@ -135,11 +151,43 @@ module DNote
 
     # Is this line a note?
     def match(line, lineno, file)
+      note = (
+        if labels.empty?
+          match_general(line, lineno, file)
+        else
+          match_special(line, lineno, file)
+        end
+      )
+      note || (tags ? match_tag(line, lineno, file) : nil)
+    end
+
+    # Match notes written as tags, such as <tt>@TODO</tt>. A tag has no
+    # need of a colon, though it may have one.
+    #
+    # A tag in capitals is always a note. In lower case it is a note only
+    # if it is one of the labels asked for, or one of the usual labels
+    # when none were asked for. So YARD's <tt>@todo</tt> is collected, and
+    # its <tt>@param</tt> and <tt>@return</tt> are not.
+    def match_tag(line, lineno, file)
+      md = match_tag_regex(file).match(line)
+      return nil unless md
+
+      name, text = md[1], md[2].to_s
+      label = name.upcase
+
       if labels.empty?
-        match_general(line, lineno, file)
+        return nil unless name == label || DEFAULT_LABELS.include?(label)
       else
-        match_special(line, lineno, file)
+        return nil unless labels.include?(label)
       end
+
+      Note.new(self, file, label, lineno, text, remark(file))
+    end
+
+    #
+    def match_tag_regex(file)
+      mark = remark(file)
+      /#{mark}\s*@([A-Za-z]+)[:]?(?:\s+(.*?))?$/
     end
 
     # Match special notes.
@@ -155,9 +203,7 @@ module DNote
       rec
     end
 
-    #--
-    # TODO: ruby-1.9.1-p378 reports: `match': invalid byte sequence in UTF-8 
-    #++
+    #
     def match_special_regex(label, file)
       mark = remark(file)
       if colon
@@ -218,7 +264,7 @@ module DNote
     # Organize notes into a hash with labels for keys, followed
     # by a hash with filename for keys.
     def by_label_file
-      @by_label ||= (
+      @by_label_file ||= (
         list = {}
         notes.each do |note|
           list[note.label] ||= {}
@@ -233,7 +279,7 @@ module DNote
     # Organize notes into a hash with filenames for keys, followed
     # by a hash with labels for keys.
     def by_file_label
-      @by_file ||= (
+      @by_file_label ||= (
         list = {}
         notes.each do |note|
           list[note.file] ||= {}
@@ -270,11 +316,11 @@ module DNote
     def guess_marker(file)
       return @marker if @marker # forced marker
       case File.extname(file)
-      when '.js', '.c', 'cpp', '.css'
+      when '.js', '.c', '.cpp', '.h', '.css', '.java', '.go', '.rs', '.ts'
         '//'
       when '.bas'
         "'"
-      when '.sql', '.ada'
+      when '.sql', '.ada', '.lua', '.hs'
         '--'
       when '.asm'
         ';'

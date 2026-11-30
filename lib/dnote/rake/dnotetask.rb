@@ -1,21 +1,37 @@
+require 'rake'
+require 'rake/tasklib'
+require 'rake/clean'
+
 module DNote
 
-  # = Developmer's Notes Rake Task
+  # = Developer's Notes Rake Task
   #
+  #   require 'dnote/rake/dnotetask'
+  #
+  #   DNote::RakeTask.new do |t|
+  #     t.files   = 'lib/**/*.rb'
+  #     t.formats = ['html', 'md']
+  #     t.output  = 'doc/notes'
+  #   end
+  #
+  # This defines a +dnote+ task that writes the notes, and a
+  # +dnote:clobber+ task that removes them, which +clobber+ also runs.
   class RakeTask < Rake::TaskLib
-
-    require 'rake/clean'
 
     # Default note labels to looked for in source code.
     DEFAULT_LABELS = ['TODO', 'FIXME', 'OPTIMIZE', 'DEPRECATE']
 
+    # Name of the task. Defaults to +dnote+.
+    attr_accessor :name
+
     # File paths to search.
     attr_accessor :files
 
-    # Labels to document. Defaults are: TODO, FIXME, OPTIMIZE and DEPRECATE.
+    # Labels to document. By default all labels are collected.
     attr_accessor :labels
 
-    # Formats (xml, html, rdoc, rdoc/list and so on).
+    # Formats (xml, html, rdoc, rdoc/list and so on). The default is
+    # +index+, which is the +html+ format saved as <tt>index.html</tt>.
     attr_accessor :formats
 
     # Exclude paths.
@@ -24,11 +40,11 @@ module DNote
     # Ignore paths based on any part of pathname.
     attr_accessor :ignore
 
-    # Output directory to save notes file. Defaults to <tt>dnote/</tt> under
-    # the project log directory (eg. <tt>log/dnote/</tt>).
-    attr_accessor :output
+    # Output directory to save notes file. Defaults to <tt>log/dnote/</tt>.
+    # It is made if it does not exist.
+    attr_reader :output
 
-    # Title to use if temaplte can use it.
+    # Title to use if template can use it.
     attr_accessor :title
 
     #
@@ -36,79 +52,82 @@ module DNote
       @output = Pathname.new(path)
     end
 
+    # Define the tasks. The task object is yielded for settings.
+    def initialize(name='dnote')
+      @name = name.to_s
+      init
+      yield(self) if block_given?
+      define
+    end
+
     #
     def init
+      require 'pathname'
       require 'dnote'
       require 'dnote/format'
       @files   = "**/*.rb"
-      @output  = 'log/dnote'
+      @output  = Pathname.new('log/dnote')
       @formats = ['index']
-      @labels  = nil #DEFAULT_LABELS
+      @labels  = nil
     end
 
     #
     def define
       desc "Collect Developer's Notes"
-      task 'dnote' do
+      task name do
         document
       end
-      task 'dnote:clobber' do
+      task "#{name}:clobber" do
         clean
       end
-      task :clobber => ['dnote:clobber']
+      task :clobber => ["#{name}:clobber"]
     end
 
     # Generate notes document(s).
     def document
-      abort "dnote: #{output} is not a directory" unless output.directory?
+      abort "dnote: #{output} is not a directory" if output.exist? && !output.directory?
 
-      session = ::DNote::Session.new do |s|
-        s.paths   = files
-        s.exclude = exclude
-        s.ignore  = ignore
-        s.labels  = labels #|| DEFAULT_LABELS   
-        s.title   = title
-        s.output  = output
-        s.dryrun  = application.options.dryrun #trial?
-      end
+      dryrun = Rake.application.options.dryrun
 
       formats.each do |format|
+        session = ::DNote::Session.new do |s|
+          s.paths   = [files].flatten.compact
+          s.exclude = exclude
+          s.ignore  = ignore
+          s.labels  = [labels].flatten.compact
+          s.title   = title if title
+          s.dryrun  = dryrun
+        end
+
         if format == 'index'
           session.format = 'html'
-          session.output = File.join(self.output, 'index.html')
+          session.output = (output + 'index.html').to_s
         else
           session.format = format
+          session.output = output.to_s + '/'
         end
-        session.run
-        report "Updated #{output.to_s.sub(Dir.pwd+'/','')}" unless trial?
-      end
-    end
 
-    # Reset output directory, marking it as out-of-date.
-    def reset
-      #if File.directory?(output)
-        File.utime(0,0,output) unless $NOOP
-        puts "Marked #{output} as out-of-date"
-      #end
+        output.mkpath unless dryrun
+        session.run
+      end
     end
 
     # Remove output files.
     def clean
-      #if File.directory?(output)
-        formats.each do |format|
-          if format == 'index'
-            file = (output + "index.html").to_s
-          else
-            ext = ::DNote::Format::EXTENSIONS[format] || format
-            file = (output + "notes.#{ext}").to_s
-          end
-          rm(file)
-          report "Removed #{output}"
-        end
-      #else
-      #  rm(output)
-      #  report "Removed #{output}"
-      #end
+      formats.each do |format|
+        rm_f output_file(format).to_s
+      end
+    end
+
+    # The file a format is written to.
+    def output_file(format)
+      if format == 'index'
+        output + "index.html"
+      else
+        type = format.split('/').first
+        ext  = ::DNote::Format::EXTENSIONS[type] || type
+        output + "notes.#{ext}"
+      end
     end
 
   end

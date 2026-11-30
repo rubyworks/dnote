@@ -2,7 +2,7 @@
 <notes>
 <% notes.by_file_label.each do |file, per_label| %>
   <file src="<%= file %>">
-<% per_label.each do |label, lnotes| %>
+<% per_label.each do |label, line_notes| %>
     <label name="<%= label %>">
 <% line_notes.sort!{ |a,b| a.line <=> b.line } %>
 <% line_notes.each do |note| %>

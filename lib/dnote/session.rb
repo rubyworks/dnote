@@ -1,6 +1,5 @@
 module DNote
 
-  require 'dnote/core_ext'
   require 'dnote/notes'
   require 'dnote/format'
 
@@ -40,6 +39,10 @@ module DNote
 
     # Alternate remark marker. Useful to other languages besides Ruby.
     attr_accessor :marker
+
+    # Collect notes written as tags, such as <tt>@TODO</tt>. The default
+    # is true.
+    attr_accessor :tags
 
     # Output format.
     attr_accessor :format
@@ -87,6 +90,7 @@ module DNote
       @title   = DEFAULT_TITLE
       @dryrun  = false
       @marker  = nil
+      @tags    = true
       @url     = nil
       @context = 0
     end
@@ -105,12 +109,13 @@ module DNote
 
     # Run session.
     def run
-      notes = Notes.new(files, :labels=>labels, :colon=>colon, :marker=>marker, :url=>url, :context=>context)
+      notes = Notes.new(files, :labels=>labels, :colon=>colon, :marker=>marker, :tags=>tags, :url=>url, :context=>context)
       formatter = Format.new(notes) do |f|
         f.format   = format
         f.template = template
         f.title    = title
         f.output   = output
+        f.dryrun   = dryrun
       end
       formatter.render
     end
@@ -193,6 +198,10 @@ module DNote
 
         opt.on("--[no-]colon", "match labels with/without colon suffix") do |val|
           session.colon = val
+        end
+
+        opt.on("--[no-]tags", "match labels written as tags, e.g. @TODO [yes]") do |val|
+          session.tags = val
         end
 
         opt.on("--marker", "-m MARK", "alternative remark marker") do |mark|

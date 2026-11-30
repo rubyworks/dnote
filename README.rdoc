@@ -1,8 +1,9 @@
 = DNote
 
-* {Homepage}[http://rubyworks.github.com/dnote]
-* {Mailing List}[http://googlegroups.com/group/rubyworks-mailinglist]
-* {Source Code}[http://github.com/rubyworks/dnote]
+{Source Code}[https://github.com/rubyworks/dnote] /
+{Report Issue}[https://github.com/rubyworks/dnote/issues] /
+{API}[https://rubydoc.info/gems/dnote]
+{<img src="https://github.com/rubyworks/dnote/actions/workflows/ci.yml/badge.svg" alt="CI" />}[https://github.com/rubyworks/dnote/actions/workflows/ci.yml]
 
 
 == DESCRIPTION
@@ -30,7 +31,7 @@ the note for a <code>pre</code> block if it is indented.
   # LABEL: description ...
   # continue ...
 
-3) An alternative to the previous limitation is to indent the whole note, making it 
+3) An alternative to the previous limitation is to indent the whole note, making it
 a <tt>&lt;pre&gt;</tt> block when rendered by RDoc. Then the text layout is free-form.
 
   # This is a description of something...
@@ -38,13 +39,33 @@ a <tt>&lt;pre&gt;</tt> block when rendered by RDoc. Then the text layout is free
   #   LABEL: description ...
   #          continue ...
 
-That's all there is to it, if I can convince the developers of RDoc to recognize labels,
-we may eventually be able to relax the flush rule too, which would be very nice.
+A note ends at a blank comment line or at a line of code.
 
 There is also a command-line option, <code>--no-colon</code>, which deactives the need for
 a colon after the note label. However this often produces false positives, so it's use is
 discouraged.
 
+=== Tags
+
+A note can also be written as a tag, in the manner of YARD. A tag needs no colon.
+
+  # @LABEL description ...
+  #   continue ...
+
+A tag in capitals is always taken as a note. The usual labels, +TODO+, +FIXME+,
++OPTIMIZE+, +THINK+ and +DEPRECATE+, are taken as notes in lower case too, so YARD's
+own <tt>@todo</tt> tag is collected along with the rest. Other lower case tags, such
+as <tt>@param</tt> and <tt>@return</tt>, are documentation and are left alone,
+unless asked for by name, e.g. <code>--label NOTE</code> collects <tt>@note</tt>.
+
+A tag note ends at the next tag, as well as at a blank comment line or a line of code.
+
+YARD itself warns of a tag it doesn't know, such as <tt>@FIXME</tt>, and leaves it out
+of the documentation. To have YARD accept such a tag, name it in +.yardopts+,
+e.g. <code>--tag FIXME:"Fix Me"</code>, and add <code>--hide-tag FIXME</code>
+to keep it out of the documentation.
+
+To turn tags off use <code>--no-tags</code>.
 
 === Generating Notes
 
@@ -53,55 +74,90 @@ As you can see the commandline interface is pretty straight-forward.
   USAGE:
 
     dnote [OPTIONS] path1 [path2 ...]
-   
+
   OUTPUT FORMAT: (choose one)
       -f, --format NAME                select a format [text]
-      -c, --custom FILE                use a custom ERB template
+      -C, --custom FILE                use a custom ERB template
           --file                       shortcut for text/file format
           --list                       shortcut for text/list format
-   
+
   OTHER OPTIONS:
       -l, --label LABEL                labels to collect
           --[no-]colon                 match labels with/without colon suffix
+          --[no-]tags                  match labels written as tags, e.g. @TODO [yes]
       -m, --marker MARK                alternative remark marker
-      -u  --url TEMPLATE               url template for line entries (for HTML)
+      -u, --url TEMPLATE               url template for line entries (for HTML)
+      -c, --context INTEGER            number of lines of context to display
       -x, --exclude PATH               exclude file or directory
-      -i, --ignore NAME                ignore based on any part of the pathname
+      -i, --ignore NAME                ignore file based on any part of pathname
       -t, --title TITLE                title to use in header
-      -o, --output PATH                name of file or directory
+      -o, --output PATH                save to file or directory
       -n, --dryrun                     do not actually write to disk
           --debug                      debug mode
-   
+
   COMMAND OPTIONS:
       -T, --templates                  list available format templates
       -h, --help                       show this help information
 
-The default path is <tt>**/*.rb</tt> and the default format is <tt>-f rdoc</tt>. 
-Here is an example of DNote's current notes in RDoc format:
+The default path is <tt>**/*.rb</tt> and the default format is <tt>-f text</tt>.
+A path that is a directory takes in everything below it. The comment marker is
+chosen by a file's extension (<tt>#</tt> where it isn't known); use <code>--marker</code>
+for any other.
 
-  = Development Notes
+Here is an example of DNote's notes in RDoc format, from
+<code>dnote -f rdoc -l TODO lib/dnote/format.rb</code>:
+
+  = Developer's Notes
 
   == TODO
 
-  === file://lib/dnote/notes.rb
+  === file://lib/dnote/format.rb
 
-  * TODO: Add ability to read header notes. They often
-  have a outline format, rather then the single line. (19)
-  * TODO: Need good CSS file. (22)
-  * TODO: Need XSL? (24)
+  * TODO: Need good CSS file. (12)
+  * TODO: Need XSL? (14)
 
-  === file://plug/syckle/services/dnote.rb
+  (2 TODOs)
 
-  * TODO: Should this service be part of the +site+ cycle? (18)
+=== Formats
 
-  (4 TODOs)
+The formats are +text+, +md+, +rdoc+, +html+, +xml+, +json+, +yaml+, +soap+
+and +xoxo+. Each arranges the notes by label and then file. Add <tt>/file</tt>,
+<tt>/label</tt> or <tt>/list</tt> for another arrangement, e.g. <code>-f md/list</code>.
+
+The +soap+ format needs the +soap4r-ng+ gem and the +xoxo+ format needs the +xoxo+ gem.
+Neither is installed with DNote.
+
+A custom template is an ERB file. It has +notes+ and +title+ to work with, and
++h+ to escape text for HTML or XML.
+
+=== Rake Task
+
+  require 'dnote/rake/dnotetask'
+
+  DNote::RakeTask.new do |t|
+    t.files   = 'lib/**/*.rb'
+    t.formats = ['html', 'md']
+    t.output  = 'doc/notes'
+  end
+
+This defines a +dnote+ task, which writes <tt>doc/notes/notes.html</tt> and
+<tt>doc/notes/notes.md</tt>, and a <tt>dnote:clobber</tt> task that removes them.
+
+=== With YARD
+
+To add the notes to YARD documentation, write them to a file and list it in
++.yardopts+ with the other extra files.
+
+  $ dnote -f md -o NOTES.md
 
 
 == INSTALLATION
 
 The usual RubyGem's command will do the trick.
 
-  $ sudo gem install dnote
+  $ gem install dnote
+
+DNote needs Ruby 3.1 or newer.
 
 
 == COPYRIGHT
