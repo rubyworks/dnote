@@ -1,9 +1,9 @@
-.reap/digest
+.rdoc
 .yardoc
-doc
 log
 pkg
-ri
 tmp
-site/doc
+doc
 web
+*.gem
+Gemfile.lock

@@ -1,4 +1,6 @@
 <%=
   require 'xoxo'
-  notes.by_label.to_xoxo
+  list = {}
+  notes.by_label.each{ |label, set| list[label] = set.map{ |n| n.to_h } }
+  list.to_xoxo
 %>

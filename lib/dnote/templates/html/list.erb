@@ -30,9 +30,9 @@
       <sup><a href="<%= note.url %>"><%= note.file %>: <%= note.line %></a></sup>
 <% if note.code? %>
 <pre>
-<%= note.code %>
+<%= h note.code %>
 </pre>
-<$ end %>
+<% end %>
     </li>
 <% end %>
     </ol>

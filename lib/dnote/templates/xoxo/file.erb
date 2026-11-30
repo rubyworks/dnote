@@ -1,4 +1,6 @@
 <%=
   require 'xoxo'
-  notes.by_file.to_xoxo
+  list = {}
+  notes.by_file.each{ |file, set| list[file] = set.map{ |n| n.to_h } }
+  list.to_xoxo
 %>

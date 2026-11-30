@@ -1,6 +1,45 @@
 = RELEASE HISTORY
 
 
+== 1.8.0 / UNRELEASED
+
+DNote runs on current Ruby again; it needs Ruby 3.1 or newer. Notes can
+now be written as tags, in the manner of YARD, e.g. `@TODO Fix this.`
+A tag in capitals is always a note. The usual labels (TODO, FIXME,
+OPTIMIZE, THINK and DEPRECATE) are notes in lower case too, so YARD's
+own `@todo` is collected. Use `--no-tags` to turn tags off.
+
+Changes:
+
+* Support Ruby 3.1 and newer (ERB is called with keywords).
+* Add tag notes, such as `@TODO`, and the `--[no-]tags` option.
+* A tag, such as YARD's `@return`, ends the note before it.
+* Fix the first line of code after a note being left out of its context.
+* Fix `html/list` and `xml/file` formats, which failed with any notes.
+* Fix `xoxo` formats, which never finished.
+* Fix label-and-file groupings when the plain grouping was used first.
+* Fix the Rake task, which was written for another tool's task library.
+* Fix `--dryrun`, which wrote the file all the same.
+* Escape code context in HTML formats.
+* Read files that aren't valid UTF-8, rather than fail on them.
+* The string methods the templates use are refinements, no longer
+  added to String itself.
+* A format whose library isn't installed (soap, xoxo) says so.
+* Recognize the comment markers of more languages.
+* Drop the dependency on REXML.
+
+
+== 1.7.1 / 2012-01-10
+
+The `dnote.yml` file which provides project metadata, particularly the DNote::VERSION setting,
+was left out of the package manifest. This release fixes this issue and gets things working
+again.
+
+Changes:
+
+* Add lib/dnote.yml to MANIFEST.
+
+
 == 1.7.0 / 2011-10-25
 
 This release finishes adding code context support to all formats. Use the `-c`

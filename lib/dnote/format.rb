@@ -1,4 +1,10 @@
+require 'dnote/core_ext'
+
 module DNote
+
+  # The string methods the templates use (+indent+, +tabset+ and so on)
+  # are refinements, in effect here and so in any template rendered.
+  using DNote::StringMethods
 
   # = Notes Formatter
   #
@@ -11,8 +17,6 @@ module DNote
 
     require 'fileutils'
     require 'erb'
-    require 'rexml/text'
-    require 'dnote/core_ext'
 
     #DEFAULT_OUTPUT_DIR = "log/dnote"
 
@@ -79,8 +83,12 @@ module DNote
     def render_template
       template = File.join(File.dirname(__FILE__), 'templates', "#{format}.erb")
       raise "No such format - #{format}" unless File.exist?(template)
-      result = erb(template)
-      publish(result)  
+      begin
+        result = erb(template)
+      rescue LoadError => err
+        raise "The #{format} format needs a library that is not installed (#{err.message})."
+      end
+      publish(result)
     end
 
   private
@@ -115,7 +123,7 @@ module DNote
         puts "write: #{file}"
       else
         dir = File.dirname(file)
-        fu.mkdir(dir) unless File.exist?(dir)
+        fu.mkdir_p(dir) unless File.exist?(dir)
         File.open(file, 'w'){ |f| f << result }
       end
       return file
@@ -154,12 +162,12 @@ module DNote
       end
       #
       def render(file)
-        erb = ERB.new(File.read(file), nil, '<>')
+        erb = ERB.new(File.read(file), trim_mode: '<>')
         erb.result(binding)
       end
       #
       def h(string)
-        REXML::Text.normalize(string)
+        ERB::Util.html_escape(string)
       end
       #
       def method_missing(s, *a)
